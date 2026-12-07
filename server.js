@@ -9,6 +9,7 @@ const client = new MongoClient(process.env.MONGODB_URI)
 const db = client.db(process.env.DB_NAME || 'afterschool')
 const lessons = db.collection('lesson')
 const orders = db.collection('order')
+const teachers = db.collection('teacher')
 
 const app = express()
 
@@ -47,13 +48,14 @@ app.use('/images', express.static(path.join(__dirname, 'images')))
 app.use('/images', (req, res) => res.status(404).json({ error: `Image not found: ${req.path}` }))
 
 // home page lists all routes
-app.get('/', (req, res) => res.json({ routes: ['GET /lessons', 'GET /search?q=', 'POST /orders', 'PUT /lessons/:id', 'GET /images/:file'] }))
+app.get('/', (req, res) => res.json({ routes: ['GET /lessons', 'GET /search?q=&teacher=', 'GET /teachers', 'POST /orders', 'PUT /lessons/:id', 'GET /images/:file'] }))
 
 // GET /lessons returns all lessons
 app.get('/lessons', async (req, res) => res.json(await lessons.find().toArray()))
 
 // GET /search searches topic location price and space
 // price and space get turned into text so they can be searched
+// can also filter by teacher
 app.get('/search', async (req, res) => {
   const q = String(req.query.q || '').trim()
   const filter = {}
@@ -68,8 +70,17 @@ app.get('/search', async (req, res) => {
       numberContains('$space'),
     ]
   }
+  // find the teacher then only show their lessons
+  if (req.query.teacher) {
+    const tchr = await teachers.findOne({ _id: toId(req.query.teacher) })
+    if (!tchr) return res.status(404).json({ error: 'Teacher not found' })
+    filter._id = { $in: tchr.lessonIds }
+  }
   res.json(await lessons.find(filter).toArray())
 })
+
+// GET /teachers returns all teachers
+app.get('/teachers', async (req, res) => res.json(await teachers.find().toArray()))
 
 // POST /orders saves a new order
 // one lesson id per space bought
