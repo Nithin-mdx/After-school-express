@@ -47,10 +47,29 @@ app.use('/images', express.static(path.join(__dirname, 'images')))
 app.use('/images', (req, res) => res.status(404).json({ error: `Image not found: ${req.path}` }))
 
 // home page lists all routes
-app.get('/', (req, res) => res.json({ routes: ['GET /lessons', 'POST /orders', 'PUT /lessons/:id', 'GET /images/:file'] }))
+app.get('/', (req, res) => res.json({ routes: ['GET /lessons', 'GET /search?q=', 'POST /orders', 'PUT /lessons/:id', 'GET /images/:file'] }))
 
 // GET /lessons returns all lessons
 app.get('/lessons', async (req, res) => res.json(await lessons.find().toArray()))
+
+// GET /search searches topic location price and space
+// price and space get turned into text so they can be searched
+app.get('/search', async (req, res) => {
+  const q = String(req.query.q || '').trim()
+  const filter = {}
+  if (q) {
+    // escape special characters so the search doesnt break
+    const re = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const numberContains = field => ({ $expr: { $regexMatch: { input: { $toString: field }, regex: re, options: 'i' } } })
+    filter.$or = [
+      { topic: { $regex: re, $options: 'i' } },
+      { location: { $regex: re, $options: 'i' } },
+      numberContains('$price'),
+      numberContains('$space'),
+    ]
+  }
+  res.json(await lessons.find(filter).toArray())
+})
 
 // POST /orders saves a new order
 // one lesson id per space bought
