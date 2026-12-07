@@ -48,7 +48,7 @@ app.use('/images', express.static(path.join(__dirname, 'images')))
 app.use('/images', (req, res) => res.status(404).json({ error: `Image not found: ${req.path}` }))
 
 // home page lists all routes
-app.get('/', (req, res) => res.json({ routes: ['GET /lessons', 'GET /search?q=&teacher=', 'GET /teachers', 'POST /orders', 'PUT /lessons/:id', 'GET /images/:file'] }))
+app.get('/', (req, res) => res.json({ routes: ['GET /lessons', 'GET /search?q=&teacher=', 'GET /teachers', 'POST /orders', 'PUT /lessons/:id', 'GET /enrolment/:lessonid', 'GET /images/:file'] }))
 
 // GET /lessons returns all lessons
 app.get('/lessons', async (req, res) => res.json(await lessons.find().toArray()))
@@ -112,6 +112,20 @@ app.put('/lessons/:id', async (req, res) => {
   const updated = await lessons.findOneAndUpdate({ _id }, { $set: fields }, { returnDocument: 'after' })
   if (!updated) return res.status(404).json({ error: 'Lesson not found' })
   res.json(updated)
+})
+
+// GET /enrolment/:lessonid counts spaces bought for a lesson
+// finds orders with the lesson splits the ids and counts them
+app.get('/enrolment/:lessonid', async (req, res) => {
+  const lessonId = toId(req.params.lessonid)
+  if (!lessonId) return res.status(400).json({ error: 'Invalid lesson id' })
+  const [result] = await orders.aggregate([
+    { $match: { lessonIDs: lessonId } },
+    { $unwind: '$lessonIDs' },
+    { $match: { lessonIDs: lessonId } },
+    { $count: 'enrolment' },
+  ]).toArray()
+  res.json({ lessonId, enrolment: result ? result.enrolment : 0 })
 })
 
 // any other route gives 404
