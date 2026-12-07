@@ -10,6 +10,17 @@ const lessons = db.collection('lesson')
 
 const app = express()
 
+// logger middleware prints every request
+// time method url status time taken and body
+app.use((req, res, next) => {
+  const start = Date.now()
+  res.on('finish', () => {
+    const body = req.body && Object.keys(req.body).length ? JSON.stringify(req.body) : ''
+    console.log(`${new Date().toISOString()} ${req.method} ${req.originalUrl} -> ${res.statusCode} (${Date.now() - start}ms) ${body}`)
+  })
+  next()
+})
+
 // cors so github pages can call this server
 app.use((req, res, next) => {
   res.set({
