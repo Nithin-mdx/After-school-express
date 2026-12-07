@@ -47,7 +47,7 @@ app.use('/images', express.static(path.join(__dirname, 'images')))
 app.use('/images', (req, res) => res.status(404).json({ error: `Image not found: ${req.path}` }))
 
 // home page lists all routes
-app.get('/', (req, res) => res.json({ routes: ['GET /lessons', 'POST /orders', 'GET /images/:file'] }))
+app.get('/', (req, res) => res.json({ routes: ['GET /lessons', 'POST /orders', 'PUT /lessons/:id', 'GET /images/:file'] }))
 
 // GET /lessons returns all lessons
 app.get('/lessons', async (req, res) => res.json(await lessons.find().toArray()))
@@ -66,6 +66,22 @@ app.post('/orders', async (req, res) => {
   const order = { name: name.trim(), phone, lessonIDs: ids, spaces: ids.length, createdAt: new Date() }
   const { insertedId } = await orders.insertOne(order)
   res.status(201).json({ _id: insertedId, ...order })
+})
+
+// PUT /lessons/:id updates any field of a lesson
+// sets the exact value not just plus or minus one
+// space must be a whole number
+app.put('/lessons/:id', async (req, res) => {
+  const _id = toId(req.params.id)
+  if (!_id) return res.status(400).json({ error: 'Invalid lesson id' })
+  const { _id: ignored, ...fields } = req.body || {}
+  if (!Object.keys(fields).length) return res.status(400).json({ error: 'Nothing to update' })
+  if ('space' in fields && !(Number.isInteger(fields.space) && fields.space >= 0)) {
+    return res.status(400).json({ error: 'space must be a whole number >= 0' })
+  }
+  const updated = await lessons.findOneAndUpdate({ _id }, { $set: fields }, { returnDocument: 'after' })
+  if (!updated) return res.status(404).json({ error: 'Lesson not found' })
+  res.json(updated)
 })
 
 // any other route gives 404
