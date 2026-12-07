@@ -1,5 +1,6 @@
 // loads env file locally on render its set in the dashboard
 try { process.loadEnvFile() } catch {}
+const path = require('path')
 const express = require('express')
 const { MongoClient } = require('mongodb')
 
@@ -36,8 +37,13 @@ app.use((req, res, next) => {
 // reads json body into req.body
 app.use(express.json())
 
+// static middleware for lesson images
+// if the image isnt found it sends a 404 error
+app.use('/images', express.static(path.join(__dirname, 'images')))
+app.use('/images', (req, res) => res.status(404).json({ error: `Image not found: ${req.path}` }))
+
 // home page lists all routes
-app.get('/', (req, res) => res.json({ routes: ['GET /lessons'] }))
+app.get('/', (req, res) => res.json({ routes: ['GET /lessons', 'GET /images/:file'] }))
 
 // GET /lessons returns all lessons
 app.get('/lessons', async (req, res) => res.json(await lessons.find().toArray()))
