@@ -2,14 +2,18 @@
 try { process.loadEnvFile() } catch {}
 const path = require('path')
 const express = require('express')
-const { MongoClient } = require('mongodb')
+const { MongoClient, ObjectId } = require('mongodb')
 
 // connect to atlas with the native driver no mongoose
 const client = new MongoClient(process.env.MONGODB_URI)
 const db = client.db(process.env.DB_NAME || 'afterschool')
 const lessons = db.collection('lesson')
+const orders = db.collection('order')
 
 const app = express()
+
+// turns id string into ObjectId or null if its invalid
+const toId = s => (typeof s === 'string' && ObjectId.isValid(s) ? new ObjectId(s) : null)
 
 // logger middleware prints every request
 // time method url status time taken and body
@@ -43,10 +47,26 @@ app.use('/images', express.static(path.join(__dirname, 'images')))
 app.use('/images', (req, res) => res.status(404).json({ error: `Image not found: ${req.path}` }))
 
 // home page lists all routes
-app.get('/', (req, res) => res.json({ routes: ['GET /lessons', 'GET /images/:file'] }))
+app.get('/', (req, res) => res.json({ routes: ['GET /lessons', 'POST /orders', 'GET /images/:file'] }))
 
 // GET /lessons returns all lessons
 app.get('/lessons', async (req, res) => res.json(await lessons.find().toArray()))
+
+// POST /orders saves a new order
+// one lesson id per space bought
+// checks name phone and ids first
+app.post('/orders', async (req, res) => {
+  const { name, phone, lessonIDs } = req.body || {}
+  const ids = Array.isArray(lessonIDs) ? lessonIDs.map(toId) : []
+  if (typeof name !== 'string' || !/^[A-Za-z ]+$/.test(name.trim()) ||
+      typeof phone !== 'string' || !/^\d+$/.test(phone) ||
+      !ids.length || ids.includes(null)) {
+    return res.status(400).json({ error: 'Invalid order: name must be letters, phone must be digits, lessonIDs must be lesson ids' })
+  }
+  const order = { name: name.trim(), phone, lessonIDs: ids, spaces: ids.length, createdAt: new Date() }
+  const { insertedId } = await orders.insertOne(order)
+  res.status(201).json({ _id: insertedId, ...order })
+})
 
 // any other route gives 404
 app.use((req, res) => res.status(404).json({ error: `No route for ${req.method} ${req.path}` }))
